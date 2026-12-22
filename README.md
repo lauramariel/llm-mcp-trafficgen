@@ -107,7 +107,21 @@ See `config.example.yaml` for a fully commented example. Key sections:
   and/or `total_requests`, `max_tool_call_rounds`, `request_timeout_seconds`.
 - `prompts`: `file` (one prompt per line) and/or inline `list`; a prompt is
   picked at random per request.
-- `output`: JSONL `log_file` path and console `summary_interval_seconds`.
+- `output`: JSONL `log_file` path, console `summary_interval_seconds`, and
+  `quiet` (see below).
+
+### Quiet mode for long runs
+
+`--quiet` / `-q` (or `output.quiet: true`) keeps the JSONL log small: instead
+of one line per request it writes a `started` line, a `running` line every
+`summary_interval_seconds` with running totals per LLM, and a `finished` line.
+Per-request failure warnings are also left off the console; they still count
+in the `errors` totals. Raise `summary_interval_seconds` (e.g. to 300) for an
+even smaller log.
+
+```bash
+python -m trafficgen --config config.yaml --quiet
+```
 
 ## Notes / assumptions
 

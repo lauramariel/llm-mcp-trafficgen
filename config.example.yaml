@@ -47,3 +47,5 @@ prompts:
 output:
   log_file: trafficgen_log.jsonl
   summary_interval_seconds: 10.0
+  # quiet: true                  # log a status line per summary interval instead of every request
+                                 # (for long runs; same as the --quiet flag)
