@@ -43,6 +43,11 @@ name (`api_key_env: SOME_ENV_VAR`).
 python -m trafficgen --config config.yaml
 ```
 
+To troubleshoot rejected requests, add `--verbose` / `-v`: every LLM and MCP
+call is logged in full (URL, headers, JSON body, response status, headers and
+body). API keys and other secret-looking headers are shown as `***`. Output
+is large, so use it for short runs, e.g. with `total_requests: 1`.
+
 Stop anytime with Ctrl+C: it stops sending new requests, gives in-flight
 requests up to 5 seconds to finish, prints a final summary, and exits. Press
 Ctrl+C a second time to cancel in-flight requests immediately. Traffic also stops automatically once `duration_seconds`
