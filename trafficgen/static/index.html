@@ -184,6 +184,7 @@ const PROMPT_FIELDS = [
 const OUTPUT_FIELDS = [
   { k: "log_file", label: "JSONL log file", type: "text", nullable: true, placeholder: "blank = don't write a log" },
   { k: "summary_interval_seconds", label: "Console summary interval (seconds)", type: "float" },
+  { k: "quiet", label: "Quiet log (status line per interval, not per request)", type: "bool" },
 ];
 const NEW_LLM = { name: "", base_url: "", chat_path: "/chat/completions", model: "", verify_ssl: false };
 const NEW_MCP = { name: "", base_url: "", verify_ssl: false };

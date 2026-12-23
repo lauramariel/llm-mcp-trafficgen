@@ -83,6 +83,9 @@ class PromptsConfig:
 class OutputConfig:
     log_file: str | None = "trafficgen_log.jsonl"
     summary_interval_seconds: float = 10.0
+    # Quiet: the log file gets one status line per summary interval instead of a
+    # line per request, and per-request failure warnings are not printed.
+    quiet: bool = False
 
 
 @dataclass

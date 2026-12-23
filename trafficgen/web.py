@@ -58,8 +58,9 @@ class LogBuffer(logging.Handler):
 
 
 class RunManager:
-    def __init__(self, config_path: str) -> None:
+    def __init__(self, config_path: str, quiet: bool = False) -> None:
         self.config_path = config_path
+        self.quiet = quiet
         self.task: asyncio.Task | None = None
         self.stop_event: asyncio.Event | None = None
         self.force_event: asyncio.Event | None = None
@@ -76,7 +77,9 @@ class RunManager:
         if self.running:
             raise RuntimeError("A run is already in progress")
         cfg = parse_config(read_config_dict(self.config_path), Path(self.config_path).parent)
-        self.metrics = MetricsCollector(cfg.output.log_file)
+        if self.quiet:
+            cfg.output.quiet = True
+        self.metrics = MetricsCollector(cfg.output.log_file, cfg.output.quiet)
         self.stop_event = asyncio.Event()
         self.force_event = asyncio.Event()
         self.started_at, self.ended_at, self.error = time.time(), None, None
@@ -142,8 +145,8 @@ def _clean(value: Any) -> Any:
     return value
 
 
-def build_app(config_path: str, password: str | None = None) -> web.Application:
-    runner = RunManager(config_path)
+def build_app(config_path: str, password: str | None = None, quiet: bool = False) -> web.Application:
+    runner = RunManager(config_path, quiet)
     log_buffer = LogBuffer()
     logging.getLogger().addHandler(log_buffer)
     app = web.Application(middlewares=[password_middleware(password)] if password else [])
@@ -200,7 +203,7 @@ def build_app(config_path: str, password: str | None = None) -> web.Application:
     return app
 
 
-def serve(config_path: str, host: str, port: int) -> None:
+def serve(config_path: str, host: str, port: int, quiet: bool = False) -> None:
     # Keep aiohttp's per-request access log out of the console and the UI log view.
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
     password = os.environ.get(PASSWORD_ENV) or None
@@ -211,4 +214,4 @@ def serve(config_path: str, host: str, port: int) -> None:
         logger.warning(
             "No %s set: anyone who can reach this UI can edit the config and start traffic.", PASSWORD_ENV
         )
-    web.run_app(build_app(config_path, password), host=host, port=port, print=None)
+    web.run_app(build_app(config_path, password, quiet), host=host, port=port, print=None)

@@ -27,6 +27,7 @@ async def summary_loop(metrics: MetricsCollector, interval: float, stop_event: a
             await asyncio.wait_for(stop_event.wait(), timeout=interval)
         except asyncio.TimeoutError:
             logger.info(metrics.summary_line())
+            metrics.write_status("running")
 
 
 async def _until(event: asyncio.Event, aw, timeout: float | None = None) -> bool:
@@ -76,6 +77,13 @@ async def run_traffic(
     # Summarize configured LLMs and MCP servers before establishing connections
     logger.info("Configured LLMs: %s", [llm.name for llm in cfg.llms])
     logger.info("Configured MCP servers: %s", [mcp.name for mcp in cfg.mcp_servers])
+    # Quiet mode: per-request failures still count as errors in the summaries,
+    # but aren't printed one by one.
+    logging.getLogger("trafficgen.worker").setLevel(logging.ERROR if cfg.output.quiet else logging.NOTSET)
+    if cfg.output.quiet:
+        logger.info("Quiet mode: log file gets a status line every %.0fs, not a line per request",
+                    cfg.output.summary_interval_seconds)
+    metrics.write_status("started")
 
     connector = aiohttp.TCPConnector(limit=0)
     async with aiohttp.ClientSession(connector=connector) as session:
@@ -130,11 +138,14 @@ async def run_traffic(
                     all_workers.cancel()
             await asyncio.gather(all_workers, summary_task, return_exceptions=True)
             logger.info("Final summary: %s", metrics.summary_line())
+            metrics.write_status("finished")
 
 
-async def cli_main(config_path: str) -> None:
+async def cli_main(config_path: str, quiet: bool = False) -> None:
     cfg = load_config(config_path)
-    metrics = MetricsCollector(cfg.output.log_file)
+    if quiet:
+        cfg.output.quiet = True
+    metrics = MetricsCollector(cfg.output.log_file, cfg.output.quiet)
     stop_event = asyncio.Event()
     force_event = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -171,6 +182,12 @@ def main() -> None:
         action="store_true",
         help="Debug logging, including the complete request and response of every LLM and MCP call (API keys masked)",
     )
+    parser.add_argument(
+        "--quiet",
+        "-q",
+        action="store_true",
+        help="Log file gets a periodic status line instead of every request (same as output.quiet in the config)",
+    )
     parser.add_argument("--ui", action="store_true", help="Start the web UI instead of running immediately")
     parser.add_argument("--host", default="127.0.0.1", help="Web UI bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8080, help="Web UI port (default: 8080)")
@@ -187,11 +204,11 @@ def main() -> None:
     if args.ui:
         from .web import serve
 
-        serve(args.config, args.host, args.port)
+        serve(args.config, args.host, args.port, quiet=args.quiet)
         return
 
     try:
-        asyncio.run(cli_main(args.config))
+        asyncio.run(cli_main(args.config, quiet=args.quiet))
     except KeyboardInterrupt:
         sys.exit(130)
 
