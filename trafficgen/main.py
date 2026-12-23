@@ -165,7 +165,12 @@ def main() -> None:
         description="Continually query one or more LLMs with MCP tool access, as a traffic generator."
     )
     parser.add_argument("--config", "-c", default="config.yaml", help="Path to YAML config file")
-    parser.add_argument("--verbose", "-v", action="store_true", help="Enable debug logging")
+    parser.add_argument(
+        "--verbose",
+        "-v",
+        action="store_true",
+        help="Debug logging, including the complete request and response of every LLM and MCP call (API keys masked)",
+    )
     parser.add_argument("--ui", action="store_true", help="Start the web UI instead of running immediately")
     parser.add_argument("--host", default="127.0.0.1", help="Web UI bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8080, help="Web UI port (default: 8080)")
@@ -175,6 +180,9 @@ def main() -> None:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
+    # Keep library internals (e.g. asyncio's selector messages) out of verbose output.
+    for name in ("asyncio", "aiohttp"):
+        logging.getLogger(name).setLevel(logging.INFO)
 
     if args.ui:
         from .web import serve

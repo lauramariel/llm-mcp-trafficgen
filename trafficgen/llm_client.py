@@ -6,6 +6,7 @@ from typing import Any
 
 import aiohttp
 
+from . import wirelog
 from .config import LLMConfig
 from .tools import ToolRegistry
 
@@ -49,6 +50,8 @@ async def run_conversation(
         if tools.has_tools():
             body["tools"] = tools.openai_tools
 
+        label = f"LLM '{llm.name}'"
+        wirelog.log_request(label, llm.chat_url, headers, body)
         async with session.post(
             llm.chat_url,
             json=body,
@@ -57,6 +60,7 @@ async def run_conversation(
             ssl=None if llm.verify_ssl else False,
         ) as resp:
             text = await resp.text()
+            wirelog.log_response(label, resp.status, resp.headers, text)
             if resp.status >= 400:
                 raise LLMRequestError(f"LLM '{llm.name}' HTTP {resp.status}: {text[:500]}")
             data = json.loads(text)

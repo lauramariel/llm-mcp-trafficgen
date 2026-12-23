@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import itertools
+import json
 import logging
 from typing import Any
 
 import aiohttp
 
+from . import wirelog
 from .config import MCPServerConfig
 
 logger = logging.getLogger(__name__)
@@ -50,10 +52,13 @@ class MCPClient:
         body: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": params or {}}
         if not notification:
             body["id"] = next(self._id_counter)
+        headers = self._headers()
+        label = f"MCP '{self.cfg.name}' {method}"
+        wirelog.log_request(label, self.cfg.base_url, headers, body)
         async with self._session.post(
             self.cfg.base_url,
             json=body,
-            headers=self._headers(),
+            headers=headers,
             timeout=self._timeout,
             ssl=None if self.cfg.verify_ssl else False,
         ) as resp:
@@ -61,37 +66,29 @@ class MCPClient:
             if session_id:
                 self._session_id = session_id
                 logger.info("Received MCP session ID: %s", session_id)
+            # Read the body before checking the status, so --verbose shows why a call failed.
+            text = await resp.text()
+            wirelog.log_response(label, resp.status, resp.headers, text)
+            if resp.status >= 400:
+                raise MCPError(f"MCP server '{self.cfg.name}' {method} HTTP {resp.status}: {text[:500]}")
             if notification:
-                resp.raise_for_status()
                 return None
-            # For standard calls, ensure success status and parse JSON safely.
-            resp.raise_for_status()
-            # Handle normal JSON responses and Server‑Sent Event streams.
             content_type = resp.headers.get("Content-Type", "").lower()
-            if "event-stream" in content_type:
-                # Read the event stream, locate the last 'data:' line which contains the JSON payload.
-                text = await resp.text()
-                data = {}
-                for line in reversed(text.splitlines()):
-                    if line.startswith("data:"):
-                        json_str = line[len("data:"):].strip()
-                        try:
-                            import json
-                            data = json.loads(json_str)
-                        except Exception:
-                            data = {}
-                        break
-            else:
-                # Attempt to parse JSON; if the body is empty or not JSON, treat as empty dict.
-                try:
-                    data = await resp.json(content_type=None)
-                except Exception as exc:
-                    # aiohttp raises ContentTypeError for non‑JSON, and json.JSONDecodeError for empty body.
-                    from json import JSONDecodeError
-                    if isinstance(exc, JSONDecodeError) or getattr(exc, "status", None) == 204:
-                        data = {}
-                    else:
-                        raise
+
+        if "event-stream" in content_type:
+            # Server-Sent Events: the JSON payload is on the last 'data:' line.
+            payload = ""
+            for line in reversed(text.splitlines()):
+                if line.startswith("data:"):
+                    payload = line[len("data:"):].strip()
+                    break
+        else:
+            payload = text
+        # An empty or non-JSON body is treated as an empty result.
+        try:
+            data = json.loads(payload) if payload.strip() else {}
+        except json.JSONDecodeError:
+            data = {}
 
         if isinstance(data, dict) and data.get("error"):
             raise MCPError(f"MCP server '{self.cfg.name}' error calling {method}: {data['error']}")
